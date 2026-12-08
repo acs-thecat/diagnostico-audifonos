@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Prueba de audio con audífonos</title>
+<style>
+  :root { color-scheme: light; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #fff; color: #111; line-height: 1.45; font-size: 17px; }
+  main { max-width: 680px; margin: 0 auto; padding: 0 14px 90px; }
+  h1 { font-size: 1.35rem; margin: 14px 0 4px; }
+  h2 { font-size: 1.12rem; margin: 26px 0 8px; border-top: 2px solid #1f4e8c; padding-top: 10px; color: #1f4e8c; }
+  h3 { margin: 0 0 6px; font-size: 1.1rem; }
+  ol { padding-left: 22px; margin: 6px 0; }
+  .nota { color: #555; font-size: .92rem; }
+  button { font: inherit; font-size: .95rem; padding: 8px 12px; border-radius: 10px; border: 1px solid #1f4e8c; background: #fff; color: #1f4e8c; margin: 3px 4px 3px 0; cursor: pointer; }
+  button.prim, button.activo { background: #1f4e8c; color: #fff; }
+  .estado { padding: 8px 12px; border-radius: 10px; background: #f2f5fa; margin: 6px 0; }
+  .si { color: #0a6b2e; font-weight: 600; }
+  .no { color: #a11; font-weight: 600; }
+  #barra { position: sticky; top: 0; background: #fff; z-index: 5; padding: 6px 0 4px; border-bottom: 1px solid #e5e5e5; }
+  #barra .estado { margin: 0 0 4px; font-size: .95rem; }
+  .fila { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 6px 0; }
+  select { font: inherit; font-size: .95rem; padding: 4px; max-width: 220px; }
+  #lectura { position: relative; border: 1px solid #ccd; border-radius: 12px; padding: 14px; min-height: 300px; margin-top: 8px; }
+  #texto p { margin: 0 0 10px; text-align: justify; hyphens: auto; }
+  .frase { cursor: pointer; border-radius: 3px; }
+  .frase.leyendo { background: #fff0a0; }
+  #tapa { position: absolute; inset: 0; background: #fff; border-radius: 12px; padding: 16px; overflow: auto; border: 2px solid #1f4e8c; }
+  .prueba { border: 1px solid #e3e6ee; border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+  .prueba p { margin: 0 0 6px; }
+  .prueba .q { font-weight: 600; }
+  .prueba.contestada { border-color: #0a6b2e; }
+  .resp { font-size: .9rem; color: #0a6b2e; margin-left: 4px; }
+  textarea { width: 100%; min-height: 80px; font: inherit; padding: 8px; border-radius: 8px; border: 1px solid #ccd; }
+  #registro { font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; background: #f7f7f7; border-radius: 8px; padding: 8px; max-height: 380px; overflow: auto; }
+  #aviso { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #111; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: .95rem; z-index: 20; max-width: 90%; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Prueba: audio de la app con audífonos</h1>
+  <p class="nota">Página de prueba del profesor; no es para alumnos. Ábrela en Chrome (no dentro de WhatsApp ni de la app de Claude) y con internet: cada música pesa unos 2 MB.</p>
+  <ol>
+    <li>Conecta tus audífonos Bluetooth y toca "Permitir el micrófono" (sección 1). Primero el micrófono y después el audio.</li>
+    <li>Haz las pruebas de la sección 3 en orden y contesta cada una con sus botones.</li>
+    <li>Al final toca "Copiar todo" y pégalo en el chat con Claude.</li>
+  </ol>
+
+  <div id="barra">
+    <div id="ahora" class="estado">Sin audio de la app.</div>
+    <div class="fila" style="gap:0">
+      <button id="b-voz">🔊 Voz</button>
+      <button data-pista="rock">🎸 Rock</button>
+      <button data-pista="cine">🎬 Cine</button>
+      <button data-pista="clasica">🎻 Clásica</button>
+      <button id="b-pausa">⏸ Pausa</button>
+    </div>
+  </div>
+
+  <h2>1. Micrófono y audífonos</h2>
+  <p>Igual que la app de lecturas: abre el micrófono y lo cierra al instante. No graba nada; sólo sirve para ver los nombres de los aparatos conectados.</p>
+  <button class="prim" id="b-micro">Permitir el micrófono</button>
+  <div class="estado" id="est-aud">Audífonos: falta el permiso del micrófono.</div>
+  <details><summary>Aparatos que ve el navegador</summary><ul id="lista-disp"><li>(todavía nada)</li></ul></details>
+
+  <h2>2. La lectura</h2>
+  <p class="nota">Con audífonos conectados, el texto sólo se ve mientras suena el audio de la app: la voz o una de las músicas. Toca una frase para que la voz lea desde ahí.</p>
+  <div class="fila">
+    <label>Voz <select id="sel-voz"><option value="">(cargando voces…)</option></select></label>
+    <label>Velocidad <select id="sel-vel">
+      <option value="0.9">0.9</option><option value="1" selected>1.0</option><option value="1.15">1.15</option>
+      <option value="1.3">1.3</option><option value="1.5">1.5</option></select></label>
+    <label><input type="checkbox" id="repetir" checked> Repetir al terminar</label>
+  </div>
+  <div class="fila"><label>Volumen de la música <input type="range" id="vol" min="0" max="1" step="0.05" value="0.7"></label></div>
+  <div id="lectura">
+    <div id="texto"></div>
+    <div id="tapa" hidden>
+      <h3 id="tapa-titulo">Tienes audífonos conectados</h3>
+      <p id="tapa-texto">Con audífonos, la lectura sólo se ve mientras suena el audio de la app. Elige una opción:</p>
+      <button class="prim" data-accion="voz">🔊 Escuchar la lectura en voz alta</button>
+      <p style="margin:10px 0 4px">o música para concentrarte (sin letra):</p>
+      <button data-pista="rock">🎸 Rock clásico</button>
+      <button data-pista="cine">🎬 Cine épico</button>
+      <button data-pista="clasica">🎻 Clásica dramática</button>
+      <p class="nota" style="margin-top:10px">O quítate los audífonos y apaga el Bluetooth: la lectura vuelve sola.</p>
+      <p class="nota" id="tapa-cuenta"></p>
+    </div>
+  </div>
+
+  <h2>3. Pruebas</h2>
+  <div id="pruebas"></div>
+  <p class="q" style="font-weight:600;margin-bottom:4px">Notas (lo que quieras agregar)</p>
+  <textarea id="notas" placeholder="Por ejemplo: qué app usaste, qué pasó, qué te gustó o no."></textarea>
+
+  <h2>4. Registro</h2>
+  <p class="nota">Lo más reciente va arriba. Se guarda en el celular aunque recargues la página.</p>
+  <div class="fila"><button class="prim" id="b-copiar">Copiar todo</button><button id="b-borrar">Borrar registro y respuestas</button></div>
+  <textarea id="copia" hidden readonly></textarea>
+  <div id="registro"></div>
+</main>
+<div id="aviso" hidden></div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ── Registro (se guarda en el celular) ──────────────────────────────────────
+  var LS = 'prueba-audio-v1';
+  var est;
+  try { est = JSON.parse(localStorage.getItem(LS)); } catch (e) { est = null; }
+  if (!est || !est.registro) est = { registro: [], respuestas: {}, notas: '' };
+  function guardar() { try { localStorage.setItem(LS, JSON.stringify(est)); } catch (e) { } }
+  function hora() {
+    var d = new Date();
+    return d.toTimeString().slice(0, 8) + '.' + Math.floor(d.getMilliseconds() / 100);
+  }
+  function anotar(txt) {
+    est.registro.push(hora() + '  ' + txt);
+    if (est.registro.length > 800) est.registro.shift();
+    guardar();
+    $('registro').textContent = est.registro.slice().reverse().join('\n');
+  }
+  function aviso(txt) {
+    var a = $('aviso'); a.textContent = txt; a.hidden = false;
+    clearTimeout(aviso.t); aviso.t = setTimeout(function () { a.hidden = true; }, 3500);
+  }
+  $('registro').textContent = est.registro.slice().reverse().join('\n');
+
+  // ── Texto de prueba (escrito para esta página) ─────────────────────────────
+  var PARRAFOS = [
+    'La Ciudad de México nació sobre un islote del lago de Texcoco. Los mexicas la llamaron México-Tenochtitlan y, en el islote vecino, creció Tlatelolco, con el mercado más grande de la región. En el siglo XV, Nezahualcóyotl, señor de Texcoco, dirigió la construcción de un dique para separar el agua dulce de la salada.',
+    'Siglos después, en 1857, una nueva Constitución declaró que México era una república representativa, democrática y federal. Benito Juárez, Melchor Ocampo y Miguel Lerdo de Tejada defendieron las Leyes de Reforma, que separaron a la Iglesia del Estado.',
+    'El 5 de mayo de 1862, el general Ignacio Zaragoza resistió en Puebla al ejército de Napoleón III. Dos años más tarde llegó Maximiliano de Habsburgo, y en 1867 la República se restauró. ¿Qué cambió y qué siguió igual después de esas guerras? Esa es la pregunta que guía la lectura.'
+  ];
+  var frases = [];
+  PARRAFOS.forEach(function (p) {
+    var el = document.createElement('p');
+    (p.match(/[^.!?…]+[.!?…]+["')\]]*\s*/g) || [p]).forEach(function (f) {
+      var s = document.createElement('span');
+      s.className = 'frase'; s.textContent = f;
+      var i = frases.length;
+      s.addEventListener('click', function () { anotar('tocó la frase ' + (i + 1)); leerDesde(i); });
+      frases.push(s); el.appendChild(s);
+    });
+    $('texto').appendChild(el);
+  });
+  function marcar(i) {
+    frases.forEach(function (s, k) { s.classList.toggle('leyendo', k === i); });
+    if (i >= 0) {
+      var r = frases[i].getBoundingClientRect();
+      if (r.top < 120 || r.bottom > innerHeight - 20) frases[i].scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }
+
+  // ── Audífonos (mismo criterio que la app de lecturas) ──────────────────────
+  var AUD = /bluetooth|wired|usb|airpods|buds|headphone|aud[ií]fono|auricular|hands-?free|manos libres/i;
+  function esAud(d) { var n = d.label || ''; return !/headset earpiece/i.test(n) && AUD.test(n); }
+  var conAud = false, permiso = false, firmaLista = '', nombreAud = '';
+  function revisar(motivo) {
+    var md = navigator.mediaDevices;
+    if (!md || !md.enumerateDevices) return;
+    md.enumerateDevices().then(function (lista) {
+      var nombres = lista.filter(function (d) { return d.kind !== 'videoinput'; })
+        .map(function (d) { return d.kind.replace('audio', '') + ': ' + (d.label || '(sin nombre)'); });
+      permiso = lista.some(function (d) { return !!d.label; });
+      var aud = lista.filter(esAud);
+      var ahora = permiso && aud.length > 0;
+      nombreAud = aud.length ? aud[0].label : '';
+      var firma = nombres.join(' | ');
+      if (firma !== firmaLista) {
+        firmaLista = firma;
+        anotar('aparatos (' + motivo + '): ' + firma);
+        var ul = $('lista-disp'); ul.textContent = '';
+        nombres.forEach(function (n) { var li = document.createElement('li'); li.textContent = n; ul.appendChild(li); });
+      }
+      if (ahora !== conAud) { conAud = ahora; anotar(ahora ? 'AUDÍFONOS CONECTADOS (' + nombreAud + ')' : 'audífonos desconectados'); }
+      pintarAud(); actualizarTapa();
+    }).catch(function (e) { anotar('enumerateDevices falló: ' + e.name); });
+  }
+  function pintarAud() {
+    var e = $('est-aud');
+    if (!permiso) { e.innerHTML = 'Audífonos: <span class="no">falta el permiso del micrófono</span>.'; return; }
+    e.innerHTML = conAud ? 'Audífonos: <span class="si">sí</span> (' + nombreAud.replace(/[<>&]/g, '') + ')' : 'Audífonos: <span class="no">no</span> hay audífonos conectados.';
+  }
+  $('b-micro').addEventListener('click', function () {
+    var md = navigator.mediaDevices;
+    if (!md || !md.getUserMedia) { anotar('este navegador no deja pedir el micrófono'); aviso('Ábrela en Chrome: aquí no se puede pedir el micrófono.'); return; }
+    md.getUserMedia({ audio: true }).then(function (s) {
+      s.getTracks().forEach(function (t) { t.stop(); });
+      anotar('micrófono: permitido (abierto y cerrado)');
+      revisar('permiso');
+    }, function (e) { anotar('micrófono: ' + e.name); pintarAud(); aviso('Chrome no dejó usar el micrófono.'); });
+  });
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+    navigator.mediaDevices.addEventListener('devicechange', function () {
+      anotar('evento devicechange');
+      setTimeout(function () { revisar('devicechange'); }, 300);
+    });
+  }
+  setInterval(function () { revisar('revisión'); }, 3000);
+
+  // ── Música (un solo reproductor en bucle) ──────────────────────────────────
+  var PISTAS = {
+    rock: { t: 'Rock clásico', f: 'musica/rock.m4a' },
+    cine: { t: 'Cine épico', f: 'musica/cine.m4a' },
+    clasica: { t: 'Clásica dramática', f: 'musica/clasica.m4a' }
+  };
+  var musica = new Audio();
+  musica.loop = true; musica.preload = 'none';
+  var pistaActual = null, sonandoMusica = false;
+  var esperoPausa = false, esperoPlay = false, pausaNotif = false;
+  function tocarPista(id) {
+    pararVoz('cambió a música');
+    anotar('botón: música ' + PISTAS[id].t);
+    if (pistaActual !== id) {
+      // Cambiar la fuente borra los eventos pendientes: la pausa de la pista anterior no llega a avisar.
+      musica.pause();
+      musica.src = PISTAS[id].f; pistaActual = id;
+      esperoPausa = false; sonandoMusica = false;
+    }
+    musica.volume = +$('vol').value;
+    esperoPlay = true;
+    var p = musica.play();
+    if (p && p.catch) p.catch(function (e) { esperoPlay = false; anotar('play() rechazado: ' + e.name); });
+    ponerSesion();
+    pintarBotones();
+  }
+  function pausarMusica() {
+    if (!musica.paused) { esperoPausa = true; musica.pause(); }
+  }
+  ['play', 'playing', 'pause', 'waiting', 'stalled', 'error'].forEach(function (ev) {
+    musica.addEventListener(ev, function () {
+      var extra = '';
+      if (ev === 'pause') {
+        sonandoMusica = false;
+        if (esperoPausa) { extra = ' (la pidió la página)'; esperoPausa = false; }
+        else if (pausaNotif) { extra = ' (desde la notificación)'; pausaNotif = false; ajena('pausada desde la notificación'); }
+        else { extra = ' ← NO la pidió la página'; ajena('la música se pausó sola'); }
+      } else if (ev === 'play') {
+        if (esperoPlay) { extra = ' (la pidió la página)'; esperoPlay = false; }
+        else extra = ' ← se reanudó sin tocar la página';
+      } else if (ev === 'playing') {
+        sonandoMusica = true; motivoAjeno = '';
+      } else if (ev === 'error') {
+        extra = ' código ' + (musica.error ? musica.error.code : '?');
+      }
+      anotar('música: ' + ev + extra);
+      pintarAhora(); actualizarTapa();
+    });
+  });
+  $('vol').addEventListener('input', function () { musica.volume = +this.value; });
+  $('vol').addEventListener('change', function () { anotar('volumen de la música: ' + this.value); });
+
+  // Controles de la notificación (Media Session): sirven para distinguir la pausa desde la
+  // notificación de la que hace el sistema cuando otra app toma el sonido.
+  function ponerSesion() {
+    if (!('mediaSession' in navigator) || !pistaActual) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: PISTAS[pistaActual].t, artist: 'Lecturas en clase (prueba)', album: 'Música para concentrarte'
+      });
+      navigator.mediaSession.setActionHandler('pause', function () {
+        anotar('notificación: tocó pausa'); pausaNotif = true; musica.pause();
+      });
+      navigator.mediaSession.setActionHandler('play', function () {
+        anotar('notificación: tocó reproducir'); esperoPlay = true; musica.play().catch(function () { });
+      });
+      navigator.mediaSession.setActionHandler('stop', function () {
+        anotar('notificación: tocó detener'); pausaNotif = true; musica.pause();
+      });
+    } catch (e) { anotar('mediaSession falló: ' + e.name); }
+  }
+
+  // ── Voz (lectura en voz alta, frase por frase) ─────────────────────────────
+  var synth = window.speechSynthesis || null;
+  var voces = [], vozElegida = null;
+  var gen = 0, iFrase = 0, vozQuiere = false, vozHabla = false, ultimoCambioVoz = 0, avisoPausaVoz = false;
+  function cargarVoces() {
+    if (!synth) return;
+    var todas = synth.getVoices();
+    var es = todas.filter(function (v) { return /^es/i.test(v.lang); });
+    var orden = ['es-MX', 'es-US', 'es-419', 'es-ES'];
+    es.sort(function (a, b) {
+      var ia = orden.indexOf(a.lang.replace('_', '-')), ib = orden.indexOf(b.lang.replace('_', '-'));
+      return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib);
+    });
+    if (!es.length && !todas.length) return;
+    if (es.length === voces.length) return;
+    voces = es;
+    var sel = $('sel-voz'); sel.textContent = '';
+    if (!es.length) { var o = document.createElement('option'); o.textContent = '(no hay voces en español)'; sel.appendChild(o); }
+    es.forEach(function (v, k) {
+      var o = document.createElement('option'); o.value = k;
+      o.textContent = v.name.replace(/^(Google|Samsung|Microsoft)\s*/i, '') + ' · ' + v.lang + (v.localService ? '' : ' (en línea)');
+      sel.appendChild(o);
+    });
+    vozElegida = es[0] || null;
+    anotar('voces en español: ' + es.length + (es.length ? ' (' + es.map(function (v) { return v.name + ' ' + v.lang + (v.localService ? '' : ' en línea'); }).join('; ') + ')' : '') + ' · todas: ' + todas.length);
+  }
+  if (synth) {
+    cargarVoces();
+    if (synth.addEventListener) synth.addEventListener('voiceschanged', cargarVoces);
+  }
+  $('sel-voz').addEventListener('change', function () {
+    vozElegida = voces[+this.value] || null;
+    anotar('voz elegida: ' + (vozElegida ? vozElegida.name : '—'));
+    if (vozQuiere) leerDesde(iFrase);
+  });
+  $('sel-vel').addEventListener('change', function () {
+    anotar('velocidad: ' + this.value);
+    if (vozQuiere) leerDesde(iFrase);
+  });
+  function leerDesde(i) {
+    if (!synth) { anotar('este navegador no tiene voz (speechSynthesis)'); aviso('Este navegador no puede leer en voz alta.'); return; }
+    pausarMusica();
+    gen++;
+    synth.cancel();
+    vozQuiere = true; vozHabla = false; avisoPausaVoz = false; iFrase = i; ultimoCambioVoz = Date.now();
+    anotar('voz: empieza en la frase ' + (i + 1) + ' de ' + frases.length);
+    hablar();
+    pintarAhora(); pintarBotones();
+  }
+  function hablar() {
+    var g = gen;
+    var u = new SpeechSynthesisUtterance(frases[iFrase].textContent);
+    u.lang = vozElegida ? vozElegida.lang : 'es-MX';
+    if (vozElegida) u.voice = vozElegida;
+    u.rate = +$('sel-vel').value;
+    u.onstart = function () {
+      if (g !== gen) return;
+      vozHabla = true; ultimoCambioVoz = Date.now(); motivoAjeno = '';
+      marcar(iFrase); pintarAhora(); actualizarTapa();
+    };
+    u.onend = function () {
+      if (g !== gen) return;
+      ultimoCambioVoz = Date.now();
+      iFrase++;
+      if (iFrase >= frases.length) {
+        if ($('repetir').checked) { iFrase = 0; anotar('voz: terminó el texto y vuelve a empezar'); }
+        else { vozQuiere = false; vozHabla = false; marcar(-1); anotar('voz: terminó el texto'); pintarAhora(); actualizarTapa(); pintarBotones(); return; }
+      }
+      hablar();
+    };
+    u.onerror = function (e) {
+      if (g !== gen) return;
+      gen++;
+      vozQuiere = false; vozHabla = false; marcar(-1);
+      anotar('voz: error "' + e.error + '" ← NO lo pidió la página');
+      ajena('la voz se cortó (' + e.error + ')');
+      pintarAhora(); pintarBotones();
+    };
+    u.onpause = function () { if (g === gen) anotar('voz: evento pause ← NO lo pidió la página'); };
+    u.onresume = function () { if (g === gen) anotar('voz: evento resume'); };
+    synth.speak(u);
+  }
+  function pararVoz(motivo) {
+    if (!vozQuiere) return;
+    gen++; vozQuiere = false; vozHabla = false;
+    if (synth) synth.cancel();
+    marcar(-1);
+    anotar('voz: detenida (' + motivo + ')');
+  }
+  // Vigía: la voz no siempre avisa cuando el sistema la calla.
+  setInterval(function () {
+    if (!synth || !vozQuiere) return;
+    if (synth.paused && !avisoPausaVoz) { avisoPausaVoz = true; anotar('voz: el sistema la dejó en pausa ← NO lo pidió la página'); }
+    if (!synth.speaking && !synth.pending && Date.now() - ultimoCambioVoz > 2500) {
+      gen++; vozQuiere = false; vozHabla = false; marcar(-1);
+      anotar('voz: se calló sin avisar ← NO lo pidió la página');
+      ajena('la voz se detuvo sin aviso');
+      pintarAhora(); pintarBotones();
+    }
+  }, 700);
+
+  // ── Botones ────────────────────────────────────────────────────────────────
+  Array.prototype.forEach.call(document.querySelectorAll('[data-pista]'), function (b) {
+    b.addEventListener('click', function () { tocarPista(b.getAttribute('data-pista')); });
+  });
+  $('b-voz').addEventListener('click', function () { anotar('botón: voz'); leerDesde(vozQuiere ? iFrase : 0); });
+  document.querySelector('[data-accion="voz"]').addEventListener('click', function () { anotar('botón: voz (desde la tapa)'); leerDesde(0); });
+  $('b-pausa').addEventListener('click', function () {
+    anotar('botón: pausa');
+    pausarMusica(); pararVoz('botón de pausa');
+    pintarAhora(); actualizarTapa(); pintarBotones();
+  });
+  function pintarBotones() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-pista]'), function (b) {
+      b.classList.toggle('activo', !vozQuiere && !musica.paused && b.getAttribute('data-pista') === pistaActual);
+    });
+    $('b-voz').classList.toggle('activo', vozQuiere);
+  }
+  function pintarAhora() {
+    var t;
+    if (vozQuiere) t = '🔊 Leyendo en voz alta: frase ' + (iFrase + 1) + ' de ' + frases.length + (vozHabla ? '' : ' (preparando…)');
+    else if (sonandoMusica) t = '🎵 Sonando: ' + PISTAS[pistaActual].t;
+    else if (pistaActual && !musica.paused) t = '🎵 Cargando: ' + PISTAS[pistaActual].t + '…';
+    else t = 'Sin audio de la app.';
+    $('ahora').textContent = t;
+    pintarBotones();
+  }
+
+  // ── La tapa: con audífonos, sin audio de la app, no se ve el texto ─────────
+  var tapaPuesta = false, motivoAjeno = '', vecesAjeno = 0;
+  function sonandoApp() { return sonandoMusica || (vozQuiere && (vozHabla || (synth && synth.speaking))); }
+  function ajena(motivo) {
+    vecesAjeno++;
+    motivoAjeno = motivo;
+    anotar('⚠ AUDIO AJENO: ' + motivo + (conAud ? ' (con audífonos: se tapa)' : ' (sin audífonos: no se tapa)'));
+    actualizarTapa();
+  }
+  function actualizarTapa() {
+    var tapar = conAud && !sonandoApp();
+    if (tapar) {
+      $('tapa-titulo').textContent = motivoAjeno ? 'Se detuvo el audio de la app' : 'Tienes audífonos conectados';
+      $('tapa-texto').textContent = motivoAjeno
+        ? 'Motivo: ' + motivoAjeno + '. Con audífonos, la lectura sólo se ve mientras suena el audio de la app. Vuelve a elegir:'
+        : 'Con audífonos, la lectura sólo se ve mientras suena el audio de la app. Elige una opción:';
+      $('tapa-cuenta').textContent = vecesAjeno ? 'Veces que otra cosa detuvo el audio de la app: ' + vecesAjeno + '.' : '';
+    }
+    $('tapa').hidden = !tapar;
+    $('texto').style.visibility = tapar ? 'hidden' : 'visible';
+    if (tapar !== tapaPuesta) { tapaPuesta = tapar; anotar(tapar ? 'TAPA PUESTA' : 'tapa quitada'); }
+  }
+
+  // ── Foco, visibilidad y pantalla encendida ─────────────────────────────────
+  var bloqueo = null;
+  function mantenerPantalla() {
+    if (!('wakeLock' in navigator) || document.hidden || bloqueo) return;
+    navigator.wakeLock.request('screen').then(function (l) {
+      bloqueo = l; l.addEventListener('release', function () { bloqueo = null; });
+    }, function () { });
+  }
+  document.addEventListener('click', mantenerPantalla, true);
+  document.addEventListener('visibilitychange', function () {
+    anotar('página ' + (document.hidden ? 'oculta' : 'visible') + ' · música ' + (musica.paused ? 'en pausa' : 'sonando') +
+      (synth ? ' · voz ' + (synth.speaking ? (synth.paused ? 'en pausa' : 'hablando') : 'callada') : ''));
+    if (!document.hidden) { mantenerPantalla(); revisar('volvió'); }
+  });
+  window.addEventListener('blur', function () { anotar('perdió el foco'); });
+  window.addEventListener('focus', function () { anotar('recuperó el foco'); });
+
+  // ── Pruebas guiadas ────────────────────────────────────────────────────────
+  var PRUEBAS = [
+    { id: 'P1', t: 'Pon una canción en Spotify. Regresa aquí y toca una de las músicas de la app.', q: '¿Se pausó Spotify?', ops: ['Sí', 'No, se oyen las dos', 'Spotify bajó el volumen'] },
+    { id: 'P2', t: 'Con la música de la app sonando, abre Spotify y dale play. Luego regresa a Chrome.', q: '¿La lectura quedó tapada con "Se detuvo el audio de la app"?', ops: ['Sí', 'No'] },
+    { id: 'P3', t: 'Con la música de la app sonando, baja la cortina de notificaciones y dale play a Spotify desde ahí, sin salir de Chrome.', q: '¿Se tapó la lectura?', ops: ['Sí', 'No'] },
+    { id: 'P4', t: 'Con la música de la app sonando, activa Gemini Live (o el asistente de tu celular) y pregúntale algo en voz alta. Espera su respuesta y regresa.', q: '¿Se detuvo la música de la app y se tapó la lectura?', ops: ['Sí', 'Sólo bajó el volumen', 'No'] },
+    { id: 'P5', t: 'Toca "Voz" y repite las pruebas 1 a 4 con la lectura en voz alta en lugar de la música.', q: '¿Pasó lo mismo que con la música?', ops: ['Sí, igual', 'En algunas no', 'No se tapó nunca'] },
+    { id: 'P6', t: 'Con la música de la app sonando y los audífonos puestos, apaga el Bluetooth.', q: '¿Qué pasó con la música?', ops: ['Se pausó', 'Siguió por la bocina'] },
+    { id: 'P7', t: 'Escucha un rato el rock clásico (inspirado en tu playlist de hard rock, pero sin voz).', q: '¿Te sirve para leer?', ops: ['Sí', 'Más o menos', 'No'] },
+    { id: 'P8', t: 'Escucha un rato el cine épico (inspirado en tus bandas sonoras).', q: '¿Te sirve para leer?', ops: ['Sí', 'Más o menos', 'No'] },
+    { id: 'P9', t: 'Escucha un rato la clásica dramática.', q: '¿Te sirve para leer?', ops: ['Sí', 'Más o menos', 'No'] },
+    { id: 'P10', t: 'Escucha la voz con las distintas velocidades y voces.', q: '¿Se entiende y pronuncia bien los nombres?', ops: ['Bien', 'Regular', 'Mal'] }
+  ];
+  PRUEBAS.forEach(function (p) {
+    var caja = document.createElement('div'); caja.className = 'prueba';
+    var t = document.createElement('p'); t.innerHTML = '<b>' + p.id + '.</b> '; t.appendChild(document.createTextNode(p.t));
+    var q = document.createElement('p'); q.className = 'q'; q.textContent = p.q;
+    var fila = document.createElement('div'); fila.className = 'fila'; fila.style.gap = '0';
+    var r = document.createElement('span'); r.className = 'resp';
+    function pintar() { r.textContent = est.respuestas[p.id] ? '✓ ' + est.respuestas[p.id] : ''; caja.classList.toggle('contestada', !!est.respuestas[p.id]); }
+    p.ops.forEach(function (op) {
+      var b = document.createElement('button'); b.textContent = op;
+      b.addEventListener('click', function () { est.respuestas[p.id] = op; guardar(); anotar('RESPUESTA ' + p.id + ': ' + op); pintar(); });
+      fila.appendChild(b);
+    });
+    fila.appendChild(r);
+    caja.appendChild(t); caja.appendChild(q); caja.appendChild(fila);
+    $('pruebas').appendChild(caja);
+    pintar();
+  });
+  $('notas').value = est.notas || '';
+  $('notas').addEventListener('input', function () { est.notas = this.value; guardar(); });
+
+  // ── Copiar y borrar ────────────────────────────────────────────────────────
+  $('b-copiar').addEventListener('click', function () {
+    var txt = ['PRUEBA DE AUDIO · ' + new Date().toLocaleString('es-MX'), navigator.userAgent, '', 'RESPUESTAS']
+      .concat(PRUEBAS.map(function (p) { return p.id + '. ' + p.q + ' → ' + (est.respuestas[p.id] || '(sin contestar)'); }))
+      .concat(['', 'NOTAS', est.notas || '(sin notas)', '', 'REGISTRO (del más viejo al más nuevo)'])
+      .concat(est.registro).join('\n');
+    function aMano() { var c = $('copia'); c.hidden = false; c.value = txt; c.focus(); c.select(); aviso('Selecciona todo el cuadro y cópialo.'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () { aviso('Copiado. Pégalo en el chat con Claude.'); }, aMano);
+    } else aMano();
+  });
+  $('b-borrar').addEventListener('click', function () {
+    if (!confirm('¿Borrar el registro y las respuestas?')) return;
+    est = { registro: [], respuestas: {}, notas: '' }; guardar(); location.reload();
+  });
+
+  // ── Arranque ───────────────────────────────────────────────────────────────
+  anotar('página abierta · ' + navigator.userAgent);
+  anotar('tiene: mediaSession ' + ('mediaSession' in navigator ? 'sí' : 'no') + ' · voz ' + (synth ? 'sí' : 'no') +
+    ' · audioSession ' + (navigator.audioSession ? navigator.audioSession.type : 'no') + ' · wakeLock ' + ('wakeLock' in navigator ? 'sí' : 'no'));
+  if (navigator.permissions && navigator.permissions.query) {
+    navigator.permissions.query({ name: 'microphone' }).then(function (p) {
+      anotar('permiso del micrófono: ' + p.state);
+      if (p.state === 'granted') revisar('inicio');
+    }, function () { });
+  }
+  pintarAud(); pintarAhora(); actualizarTapa();
+})();
+</script>
+</body>
+</html>
